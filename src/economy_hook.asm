@@ -2,6 +2,7 @@ option casemap:none
 extern DirtEconomyTick:proc
 extern DirtOriginalHud:qword
 extern DirtHudWorldInRbx:byte
+extern DirtHudNetOffset:qword
 .code
 DirtEconomyHud proc frame
     sub rsp, 88h
@@ -15,11 +16,12 @@ DirtEconomyHud proc frame
     movdqu [rsp+50h], xmm2
     movdqu [rsp+60h], xmm3
     mov rcx, r14
-    mov r8, [rsp+4f6a0h]
+    mov r10, [DirtHudNetOffset]
+    mov r8, [rsp+r10]
     cmp byte ptr [DirtHudWorldInRbx], 0
     je call_tick
     mov rcx, rbx
-    mov r8, [rsp+4f1e0h]
+
 call_tick:
     movapd xmm1, xmm0
     call DirtEconomyTick

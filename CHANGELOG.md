@@ -1,5 +1,12 @@
 # Historial de versiones
 
+## 0.7.1
+
+- Compatibilidad con la actualización Steam 27184849, compilación 9b728dc85f75.
+- Actualizados los enlaces de interfaz, ratón, partida, vehículos y terreno.
+- Adaptadas las estructuras y la fijación de tuberías.
+- Solicitudes de agua cooperativa desactivadas en esta compilación hasta verificar su nuevo formato de red.
+
 ## 0.7.0
 
 - Generación de nueve tipos de vehículos, selector con distancias y traslado junto al personaje.
@@ -16,3 +23,4 @@
 - Herramientas de terreno con pincel continuo, intervalo y dureza.
 - Operaciones adicionales de pintura, ruido, erosión, vegetación y rocas.
 - Vista previa de colocación de tuberías.
+

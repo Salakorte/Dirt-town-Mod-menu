@@ -1,4 +1,4 @@
-#include "native_menu.hpp"
+﻿#include "native_menu.hpp"
 #include "economy.hpp"
 #include <Windows.h>
 #include <cstdint>
@@ -21,6 +21,7 @@ void drawAndFinish(){
 }
 BOOL CALLBACK initialize(PINIT_ONCE,void*,void**){
     if(!economy::compatibleBuild()) return TRUE;
+    if(economy::latestBuild()){renderCall=0x181531a;endFrame=0x1814050;imguiContext=0x27af508;}
     if(economy::updatedBuild()){renderCall=0x17c1fda;endFrame=0x17c0d10;imguiContext=0x2747ca8;}
     auto base=reinterpret_cast<uintptr_t>(GetModuleHandleW(nullptr));
     auto site=reinterpret_cast<unsigned char*>(base+renderCall);

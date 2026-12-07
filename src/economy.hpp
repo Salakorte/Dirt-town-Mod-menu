@@ -1,4 +1,5 @@
-#pragma once
+﻿#pragma once
+#include <cstdint>
 #include <string>
 #include <vector>
 namespace economy {
@@ -19,6 +20,8 @@ bool acceptWater(const WaterRequest& edit);
 bool setMovementSpeed(float running,float swimming);
 bool compatibleBuild();
 bool updatedBuild();
+bool latestBuild();
+uintptr_t address(uintptr_t original,uintptr_t legacy=0);
 bool install();
 void uninstall();
 bool available();

@@ -2,9 +2,9 @@
 
 Menú sandbox para **Dirt Town**. Dinero, vehículos, materiales, agua y herramientas de terreno dentro de la partida.
 
-**Versión actual: 0.7.0** · Windows de 64 bits · Abre el menú con **Insert**.
+**Versión actual: 0.7.1** · Windows de 64 bits · Abre el menú con **Insert**.
 
-[Descargar DirtMenu 0.7.0](https://github.com/Salakorte/Dirt-town-Mod-menu/raw/refs/heads/main/dist/DirtMenu-0.7.0.zip)
+[Descargar DirtMenu 0.7.1](https://github.com/Salakorte/Dirt-town-Mod-menu/raw/refs/heads/main/dist/DirtMenu-0.7.1.zip)
 
 ## Instalación
 
@@ -66,9 +66,9 @@ Los resultados de erosión, vegetación y rocas dependen de la superficie y de l
 
 ## Compatibilidad y límites
 
-La versión comprobada en juego es **Dirt Town 0.1.0, compilación Steam 32f1c090b71d**. El mod verifica el ejecutable antes de activar sus funciones; una actualización del juego puede requerir una actualización del mod.
+Comprobado en **Dirt Town 0.1.0**: compilación original **32f1c090b71d** y actualización del 7 de diciembre de 2026 **9b728dc85f75** (Steam build 27184849). El mod verifica el ejecutable antes de activar sus funciones; una actualización del juego puede requerir una actualización del mod.
 
-Las funciones de vehículos, economía y edición general se habilitan en **partida individual**. El agua cooperativa usa un flujo experimental de solicitud manual al anfitrión; los cambios locales de un cliente no se sincronizan automáticamente.
+Las funciones de vehículos, economía y edición general se habilitan en **partida individual**. El agua cooperativa usa un flujo experimental de solicitud manual al anfitrión; los cambios locales de un cliente no se sincronizan automáticamente. En la nueva compilación 9b728dc85f75, las solicitudes cooperativas de agua están desactivadas hasta verificar el nuevo formato de red.
 
 Este paquete contiene DirtMenu. El mod de encofrados se distribuye por separado. Las opciones de DirtTownTrainer todavía no están integradas en esta versión.
 
@@ -99,3 +99,8 @@ Probada en una copia aislada de la compilación indicada. Se generaron y traslad
 - Encabezados de **Dear ImGui**, de Omar Cornut y colaboradores, bajo licencia MIT. Licencia incluida en [`sdk/game-imgui/LICENSE.txt`](sdk/game-imgui/LICENSE.txt).
 
 Mod de la comunidad, sin afiliación con los desarrolladores de Dirt Town. El repositorio no incluye el ejecutable, partidas, archivos de datos ni recursos extraídos del juego.
+
+### Adaptación 0.7.1
+
+Actualizados los accesos a la interfaz, el ratón, la partida, el terreno, los vehículos y las tuberías. Probado dentro de una partida aislada de 9b728dc85f75: clic del ratón, dinero (123.456), carga de 1 m³ en un volquete, generación y traslado de un volquete, elevar y nivelar con pincel continuo, agua y colocación de una tubería con holograma. La interfaz abre y los enlaces nativos responden. Las pruebas cooperativas siguen pendientes.
+

@@ -1,4 +1,4 @@
-#include <fstream>
+﻿#include <fstream>
 #include <array>
 #include "native_menu.hpp"
 #include "economy.hpp"
@@ -21,7 +21,7 @@
 namespace {
 static_assert(sizeof(ImGuiIO)==0xc28 && offsetof(ImGuiStyle,Colors)==0x14c);
 template<class F> F api(uintptr_t rva){
-    return reinterpret_cast<F>(reinterpret_cast<uintptr_t>(GetModuleHandleW(nullptr))+rva+(economy::updatedBuild()?0x20000:0));
+    return reinterpret_cast<F>(reinterpret_cast<uintptr_t>(GetModuleHandleW(nullptr))+economy::address(rva,rva+0x20000));
 }
 void label(const std::string &text){
     api<void(*)(const char*,const char*)>(0x17f88f0)(text.c_str(),nullptr);
@@ -626,7 +626,7 @@ void drawNativeMenu(){
     style.ItemSpacing=ImVec2(8,7);
     const ImVec2 size(std::min(430.f,io.DisplaySize.x-16),std::min(640.f,io.DisplaySize.y-32));
     api<void(*)(const ImVec2&,int)>(0x1769490)(size,ImGuiCond_FirstUseEver);
-    if(api<bool(*)(const char*,bool*,int)>(0x1790410)("DirtMenu 0.7.0###DirtMenu",&visible,ImGuiWindowFlags_NoSavedSettings|ImGuiWindowFlags_AlwaysAutoResize)){
+    if(api<bool(*)(const char*,bool*,int)>(0x1790410)("DirtMenu 0.7.1###DirtMenu",&visible,ImGuiWindowFlags_NoSavedSettings|ImGuiWindowFlags_AlwaysAutoResize)){
         label(names[static_cast<int>(page)]);
         drawPage(io);
         if(!status.empty()) label(status);

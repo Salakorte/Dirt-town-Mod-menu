@@ -1,4 +1,4 @@
-#include "input.hpp"
+﻿#include "input.hpp"
 #include "economy.hpp"
 #include <Windows.h>
 #include <CommCtrl.h>
@@ -47,7 +47,7 @@ bool relative(void* window){
     return (get<uint64_t>(static_cast<const unsigned char*>(window),0x48)&0x8000)!=0;
 }
 uintptr_t imguiAddress(uintptr_t original){
-    return original+(economy::updatedBuild()?0x20000:0);
+    return economy::address(original,original+0x20000);
 }
 ImGuiIO* gameIo(){
     if(!*native<void**>(imguiContextRva)) return nullptr;
@@ -117,8 +117,8 @@ LRESULT CALLBACK mouseInput(HWND window,UINT message,WPARAM wp,LPARAM lp,UINT_PT
 }
 void activateWindowMouse(void* sdlWindow){
     const bool newer=economy::updatedBuild();
-    const auto properties=native<unsigned(*)(void*)>(newer?0x137dd60:0x135dea0)(sdlWindow);
-    auto handle=native<HWND(*)(unsigned,const char*,void*)>(newer?0x137d610:0x135d750)(
+    const auto properties=native<unsigned(*)(void*)>(economy::address(0x135dea0,0x137dd60))(sdlWindow);
+    auto handle=native<HWND(*)(unsigned,const char*,void*)>(economy::address(0x135d750,0x137d610))(
         properties,"SDL.window.win32.hwnd",nullptr);
     if(handle && (!mouseHookWindow || handle!=mouseHookWindow) &&
        GetWindowThreadProcessId(handle,nullptr)==GetCurrentThreadId()){
@@ -263,11 +263,12 @@ bool patch(uintptr_t rva,uintptr_t target,Hook hook){
 }
 namespace input {
 bool install(KeyHandler handler){
+    if(economy::latestBuild()){pollRva=0x13d1890;processImGuiRva=0x189bb00;relativeModeRva=0x14b0880;imguiContextRva=0x27af508;pollCall=0x7c56a3;}
     if(economy::updatedBuild()){
         pollRva=0x137e550;processImGuiRva=0x18487c0;relativeModeRva=0x145d540;
         imguiContextRva=0x2747ca8;pollCall=0x7a1e48;
     }
-    if(!patch(economy::updatedBuild()?0x7a5c58:0x79818e,imguiAddress(0x17aa4d0),&beginFrame)) return false;
+    if(!patch((economy::latestBuild()?0x7c9813:economy::address(0x79818e,0x7a5c58)),imguiAddress(0x17aa4d0),&beginFrame)) return false;
     if(!patch(pollCall,pollRva,&poll)) return false;
     keyHandler=handler;
     return true;

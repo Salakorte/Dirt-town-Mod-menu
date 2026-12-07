@@ -14,6 +14,7 @@
 extern "C" void DirtEconomyHud();
 extern "C" void *DirtOriginalHud=nullptr;
 extern "C" unsigned char DirtHudWorldInRbx=0;
+extern "C" uintptr_t DirtHudNetOffset=0x4f6a0;
 
 namespace {
 constexpr double maxBalance=1000000000;
@@ -27,6 +28,8 @@ struct Layout {
 };
 constexpr Layout originalLayout={0x79d186,0x11fc710,0x111e8,0x10490,0x15790,0x15791,0x157ea,
     0x1506c,0x15070,0x14c60,0x3090,0x4b0c90,0x11304f0,0xe830e0,0x15138,0x15134,oldHud,9};
+constexpr unsigned char latestHud[]={0xc5,0xfb,0x10,0x83,0xa8,0x13,0x01,0x00,0xe8,0xc6,0xae,0xa9,0x00};
+constexpr Layout latestLayout={0x7cf845,0x126a710,0x113a8,0x10648,0x15a10,0x15a11,0x15a8a,0x152ec,0x152f0,0x14ee0,0x3090,0x4dab50,0x118ef70,0xee0ea0,0x153b8,0x153b4,latestHud,8};
 constexpr Layout updatedLayout={0x7aa8de,0x121ae10,0x11248,0x104d8,0x157f0,0x157f1,0x1584a,
     0x150dc,0x150e0,0x14cd0,0x3070,0x4bba50,0x114e4f0,0xe9f0a0,0x15198,0x15194,newHud,8};
 const Layout *layout=&originalLayout;
@@ -43,7 +46,7 @@ bool installPipeHook();
 void layPipe(void* world,size_t index,bool laid){
     if(!laid){
         std::lock_guard lock(fixedPipeMutex);
-        const auto offset=economy::updatedBuild()?0x11ac8:0x11a68;
+        const auto offset=economy::address(0x11a68,0x11ac8);
         auto* pool=*reinterpret_cast<unsigned char**>(static_cast<unsigned char*>(world)+offset);
         const auto begin=*reinterpret_cast<unsigned char***>(pool);
         const auto end=*reinterpret_cast<unsigned char***>(pool+8);
@@ -99,7 +102,7 @@ template<typename T> void write(unsigned char *ptr, uintptr_t offset,T value){
 const char* vehicleClass(unsigned char* world,size_t index){
     using Class=const NativeString*(*)(void*,size_t);
     const auto base=reinterpret_cast<uintptr_t>(GetModuleHandleW(nullptr));
-    const auto* name=reinterpret_cast<Class>(base+(economy::updatedBuild()?0xc94f50:0xc7fcd0))(world,index);
+    const auto* name=reinterpret_cast<Class>(base+(economy::address(0xc7fcd0,0xc94f50)))(world,index);
     return name && name->text?name->text:"";
 }
 void updateMovement(unsigned char* world,bool solo){
@@ -110,9 +113,17 @@ void updateMovement(unsigned char* world,bool solo){
     }
     const bool newer=economy::updatedBuild();
     auto* config=world+(newer?0x13180:0x13120);
-    const uintptr_t fields[]={0x14,0x18,newer?0xb58u:0xb48u,newer?0xb5cu:0xb4cu};
+    if(economy::latestBuild()){
+        const auto first=read<unsigned char**>(world,layout->machines);
+        const auto walker=read<size_t>(world,0x14e10)+read<int>(world,layout->player);
+        const auto count=(read<uintptr_t>(world,layout->machines+8)-reinterpret_cast<uintptr_t>(first))/sizeof(void*);
+        if(!first || walker>=count || !first[walker]) return;
+        config=read<unsigned char*>(first[walker],0x1500);
+        if(!config) return;
+    }
+    const uintptr_t fields[]={0x14,0x18,economy::latestBuild()?0x4cu:newer?0xb58u:0xb48u,newer?0xb5cu:0xb4cu};
     const float factors[]={runMultiplier,runMultiplier,swimMultiplier,swimMultiplier};
-    for(size_t i=0;i<movementFields.size();++i){
+    for(size_t i=0;i<(economy::latestBuild()?3:movementFields.size());++i){
         auto& field=movementFields[i];
         const auto factor=solo?factors[i]:1.f;
         if(factor==1.f && !field.modified) continue;
@@ -145,6 +156,7 @@ void scanMaterials(unsigned char* world){
 }
 struct TerrainLayout {uintptr_t init,copy,type,apply,destroy,rebuild,operations,tick,camera,ray,buildMachine,free,pipeConfig;};
 constexpr TerrainLayout oldTerrain{0x1970730,0x1a856d0,0x58ed40,0xe1c050,0x1970fd0,0x22208,0x2938,0x164d8,0x343a0,0x7b61d0,0xfd1ff0,0x1acc560,0xe65cc0};
+constexpr TerrainLayout latestTerrain{0x19e5b30,0x1afccd0,0x5bebc0,0xe6fbd0,0x19e63d0,0x22860,0x2938,0x16a58,0x34a80,0x7eb700,0x102ddd0,0x1b43be0,0xebeb80};
 constexpr TerrainLayout newTerrain{0x1990ba0,0x1aa6110,0x59bdc0,0xe38110,0x1991440,0x222e0,0x2918,0x16558,0x344a0,0x7c3190,0xfeeff0,0x1aecfa0,0xe81d80};
 bool playerPosition(unsigned char* world,double* position){
     const auto first=read<unsigned char**>(world,layout->machines);
@@ -173,15 +185,15 @@ bool playerPosition(unsigned char* world,double* position){
 bool pipePose(unsigned char* world,uintptr_t base,float x,float z,float yaw,bool fixed,
               unsigned char* pose,double* ground,float& halfLength,float& radius){
     const bool updated=economy::updatedBuild();
-    const auto& native=updated?newTerrain:oldTerrain;
+    const auto& native=economy::latestBuild()?latestTerrain:updated?newTerrain:oldTerrain;
     using Config=float*(*)(void*);
     const auto* config=reinterpret_cast<Config>(base+native.pipeConfig)(world);
     if(!config || !std::isfinite(config[0]) || !std::isfinite(config[1]) ||
        config[0]<=0 || config[0]>100 || config[1]<=0 || config[1]>20) return false;
     using Height=float(*)(void*,float,float);
-    const auto height=reinterpret_cast<Height>(base+(updated?0xc64f30:0xc4fb90));
+    const auto height=reinterpret_cast<Height>(base+(economy::address(0xc4fb90,0xc64f30)));
     using Pose=void*(*)(void*,const void*,const double*,float);
-    const auto makePose=reinterpret_cast<Pose>(base+(updated?0x303bc0:0x3002c0));
+    const auto makePose=reinterpret_cast<Pose>(base+(economy::address(0x3002c0,0x303bc0)));
     ground[0]=x;ground[1]=height(world,x,z);ground[2]=z;ground[3]=0;
     makePose(pose,config,ground,yaw*.01745329252f);
     halfLength=config[0]*.5f;
@@ -205,7 +217,7 @@ bool pipePose(unsigned char* world,uintptr_t base,float x,float z,float yaw,bool
 }
 int applyTerrain(unsigned char* world,uintptr_t base,const economy::TerrainEdit& edit,
                  economy::WaterRequest* exported=nullptr,const economy::WaterRequest* imported=nullptr){
-    const auto &native=economy::updatedBuild()?newTerrain:oldTerrain;
+    const auto &native=economy::latestBuild()?latestTerrain:economy::updatedBuild()?newTerrain:oldTerrain;
     if(read<uintptr_t>(world,native.rebuild) || world[native.rebuild+9]) return -6;
     alignas(32) double position[4]{};
     float x,z;
@@ -256,7 +268,7 @@ int applyTerrain(unsigned char* world,uintptr_t base,const economy::TerrainEdit&
         // The game owns the build definition. The returned indices are temporary.
         uintptr_t indices[3]{};
         using Build=void*(*)(uintptr_t*,void*,void*);
-        const auto poolOffset=economy::updatedBuild()?0x11ac8:0x11a68;
+        const auto poolOffset=economy::address(0x11a68,0x11ac8);
         auto* pool=read<unsigned char*>(world,poolOffset);
         reinterpret_cast<Build>(base+native.buildMachine)(indices,world,order);
         const bool built=indices[1]>indices[0];
@@ -266,13 +278,13 @@ int applyTerrain(unsigned char* world,uintptr_t base,const economy::TerrainEdit&
             const auto machineIndex=*reinterpret_cast<size_t*>(indices[0]);
             for(size_t pipeIndex=0;pipeIndex<count && count<8192;++pipeIndex){
                 auto* pipe=read<unsigned char**>(pool,0)[pipeIndex];
-                if(!pipe || read<int>(pipe,0xd84)!=machineIndex) continue;
+                if(!pipe || read<int>(pipe,economy::latestBuild()?0xdc4:0xd84)!=machineIndex) continue;
                 using Move=void(*)(void*,void*,const double*,float);
-                reinterpret_cast<Move>(base+(economy::updatedBuild()?0x303dd0:0x3004d0))(
-                    pipe,world+(economy::updatedBuild()?0x4870:0x4890),pipeGround,edit.height*.01745329252f);
+                reinterpret_cast<Move>(base+(economy::address(0x3004d0,0x303dd0)))(
+                    pipe,world+(economy::address(0x4890,0x4870)),pipeGround,edit.height*.01745329252f);
                 using Lay=void(*)(void*,size_t,bool);
                 {std::lock_guard lock(fixedPipeMutex);fixedPipes.push_back({world,pipe,pipeIndex});}
-                reinterpret_cast<Lay>(base+(economy::updatedBuild()?0xc84070:0xc6edf0))(world,pipeIndex,true);
+                reinterpret_cast<Lay>(base+(economy::address(0xc6edf0,0xc84070)))(world,pipeIndex,true);
                 break;
             }
         }
@@ -330,6 +342,7 @@ int exactBuild(){
         0x2c,0x00,0xbc,0xf7,0x4f,0x0c,0x00,0xba,0x3a,0xfa,0x26,0xfb,0x52,0x90,0xcf,0x8f,
         0xfe,0x9e,0x77,0xe6,0x4d,0x12,0x88,0x5a,0xd0,0xe3,0xb2,0xd5,0xcf,0xf7,0x31,0xee
     };
+    static constexpr unsigned char latestHash[]={0x7D,0xE2,0xC8,0x57,0x58,0x98,0x32,0x2A,0xB3,0x37,0x14,0x7C,0xBA,0x25,0xDF,0xFF,0x37,0x2B,0x83,0x29,0x58,0x62,0x12,0x3B,0x93,0xFE,0x94,0x5A,0x0C,0x8C,0xA1,0x40};
     static constexpr unsigned char updatedHash[]={
         0xdd,0x86,0x3e,0xdd,0x4a,0xc4,0x61,0xe6,0x87,0x48,0xa2,0xc0,0x60,0xd4,0x8d,0x53,
         0x69,0xeb,0x7d,0x78,0x76,0x3e,0xde,0x1e,0x40,0x35,0x02,0xc4,0x53,0x5d,0x21,0x89
@@ -354,6 +367,7 @@ int exactBuild(){
     if(alg) BCryptCloseAlgorithmProvider(alg,0);
     CloseHandle(file);
     if(!ok) return 0;
+    if(!std::memcmp(digest,latestHash,sizeof digest)) return 3;
     if(!std::memcmp(digest,expectedHash,sizeof digest)) return 1;
     if(!std::memcmp(digest,updatedHash,sizeof digest)) return 2;
     return 0;
@@ -381,7 +395,7 @@ bool changeCall(unsigned char *site,const unsigned char *code){
 bool installPipeHook(){
     if(originalLay) return true;
     const auto base=reinterpret_cast<uintptr_t>(GetModuleHandleW(nullptr));
-    auto* site=reinterpret_cast<unsigned char*>(base+(economy::updatedBuild()?0xc84070:0xc6edf0));
+    auto* site=reinterpret_cast<unsigned char*>(base+(economy::address(0xc6edf0,0xc84070)));
     const unsigned char expected[]={0x56,0x53,0x48,0x83,0xec,0x48,0x48,0x8b,0x81};
     const unsigned char tail[]={0x49,0x89,0xd2};
     if(std::memcmp(site,expected,sizeof expected) || std::memcmp(site+13,tail,sizeof tail)) return false;
@@ -412,8 +426,9 @@ extern "C" double DirtEconomyTick(unsigned char *world,double displayed,const un
     const bool localWorld=!world[layout->editor] && !world[layout->take] && std::isfinite(displayed);
     auto role=Role::unavailable;
     if(localWorld){
-        const bool connected=net && read<uintptr_t>(net,0x1400)!=read<uintptr_t>(net,0x1408);
-        if(connected) role=net[economy::updatedBuild()?0x1b3c:0x1b24]?Role::host:Role::guest;
+        const bool connected=!economy::latestBuild() && net && read<uintptr_t>(net,0x1400)!=read<uintptr_t>(net,0x1408);
+        if(connected && economy::latestBuild()) role=Role::unavailable;
+        else if(connected) role=net[economy::address(0x1b24,0x1b3c)]?Role::host:Role::guest;
         else if(!world[layout->network] && !world[layout->networkState]) role=Role::solo;
     }
     if(role!=activeWaterRole || activeNet!=net || activeWaterWorld!=world) draftReady=false;
@@ -450,7 +465,7 @@ extern "C" double DirtEconomyTick(unsigned char *world,double displayed,const un
     if(activeMinimum && minimumWorld!=world) activeMinimum=false;
     static unsigned char* lastPipeWorld=nullptr;
     static unsigned lastPipeTick=0;
-    const unsigned pipeTick=read<unsigned>(world,economy::updatedBuild()?newTerrain.tick:oldTerrain.tick);
+    const unsigned pipeTick=read<unsigned>(world,economy::latestBuild()?latestTerrain.tick:economy::updatedBuild()?newTerrain.tick:oldTerrain.tick);
     if(lastPipeWorld!=world || pipeTick<lastPipeTick){
         std::lock_guard lock(fixedPipeMutex);fixedPipes.clear();
     }
@@ -529,12 +544,12 @@ extern "C" double DirtEconomyTick(unsigned char *world,double displayed,const un
             alignas(32) double player[4]{};
             if(!playerPosition(world,player)){response=-8;break;}
             if(!installPipeHook()){response=-7;break;}
-            const auto* pool=read<unsigned char*>(world,economy::updatedBuild()?0x11ac8:0x11a68);
+            const auto* pool=read<unsigned char*>(world,economy::address(0x11a68,0x11ac8));
             const auto begin=read<unsigned char**>(pool,0),end=read<unsigned char**>(pool,8);
             if(end<begin || end-begin>8192){response=-7;break;}
             for(size_t i=0;i<static_cast<size_t>(end-begin);++i){
                 auto* pipe=begin[i];
-                if(!pipe || std::hypot(read<double>(pipe,0x1100)-player[0],read<double>(pipe,0x1110)-player[2])>20) continue;
+                if(!pipe || std::hypot(read<double>(pipe,economy::latestBuild()?0x1140:0x1100)-player[0],read<double>(pipe,economy::latestBuild()?0x1150:0x1110)-player[2])>20) continue;
                 {std::lock_guard lock(fixedPipeMutex);
                     if(std::none_of(fixedPipes.begin(),fixedPipes.end(),[&](const FixedPipe& p){return p.world==world && p.pipe==pipe;})) fixedPipes.push_back({world,pipe,i});}
                 originalLay(world,i,true);
@@ -546,7 +561,7 @@ extern "C" double DirtEconomyTick(unsigned char *world,double displayed,const un
             std::vector<FixedPipe> release;
             {std::lock_guard lock(fixedPipeMutex);release.swap(fixedPipes);}
             for(const auto& fixed:release) if(fixed.world==world && originalLay){
-                const auto* pool=read<unsigned char*>(world,economy::updatedBuild()?0x11ac8:0x11a68);
+                const auto* pool=read<unsigned char*>(world,economy::address(0x11a68,0x11ac8));
                 const auto begin=read<unsigned char**>(pool,0),end=read<unsigned char**>(pool,8);
                 if(fixed.index<static_cast<size_t>(end-begin) && begin[fixed.index]==fixed.pipe) originalLay(world,fixed.index,false);
             }
@@ -558,12 +573,12 @@ extern "C" double DirtEconomyTick(unsigned char *world,double displayed,const un
             if(mode==economy::Mode::bringVehicle && !targetVehicle){response=-2;break;}
             alignas(32) double destination[4]{};
             if(!playerPosition(world,destination)){response=-8;break;}
-            const auto& terrain=economy::updatedBuild()?newTerrain:oldTerrain;
+            const auto& terrain=economy::latestBuild()?latestTerrain:economy::updatedBuild()?newTerrain:oldTerrain;
             const float heading=read<float>(world,terrain.camera+0x20);
             destination[0]+=std::sin(heading)*vehicleDistance;
             destination[2]-=std::cos(heading)*vehicleDistance;
             using Height=float(*)(void*,float,float);
-            const auto height=reinterpret_cast<Height>(module+(economy::updatedBuild()?0xc64f30:0xc4fb90));
+            const auto height=reinterpret_cast<Height>(module+(economy::address(0xc4fb90,0xc64f30)));
             double support=height(world,static_cast<float>(destination[0]),static_cast<float>(destination[2]));
             for(int x=-1;x<=1;++x) for(int z=-1;z<=1;++z)
                 support=std::max(support,static_cast<double>(height(world,static_cast<float>(destination[0]+x*4),static_cast<float>(destination[2]+z*4))));
@@ -571,7 +586,7 @@ extern "C" double DirtEconomyTick(unsigned char *world,double displayed,const un
             if(!std::isfinite(destination[1])){response=-9;break;}
             if(mode==economy::Mode::bringVehicle){
                 using Move=void(*)(void*,size_t,const double*,float,void*);
-                reinterpret_cast<Move>(module+(economy::updatedBuild()?0xe9de50:0xe81e90))(
+                reinterpret_cast<Move>(module+(economy::address(0xe81e90,0xe9de50)))(
                     world,requestIndex,destination,vehicleYaw*.01745329252f,nullptr);
                 response=8;
             }else{
@@ -647,11 +662,47 @@ extern "C" double DirtEconomyTick(unsigned char *world,double displayed,const un
 namespace economy {
 bool compatibleBuild(){return detectedBuild()!=0;}
 bool updatedBuild(){return detectedBuild()==2;}
+bool latestBuild(){return detectedBuild()==3;}
+uintptr_t address(uintptr_t old,uintptr_t legacy){
+    if(updatedBuild()) return legacy?legacy:old;
+    if(!latestBuild()) return old;
+    if(old>=0x1750000 && old<0x1830000) return old+0x73340;
+    if(old>=0x1350000 && old<0x1460000) return old+0x73200;
+    switch(old){
+    case 0x3002c0: return 0x31de70;
+    case 0x3004d0: return 0x31e080;
+    case 0x4b0c90: return 0x4dab50;
+    case 0x58ed40: return 0x5bebc0;
+    case 0x7b61d0: return 0x7eb700;
+    case 0xc6edf0: return 0xcb81e0;
+    case 0xc7fcd0: return 0xcc9e10;
+    case 0xe1c050: return 0xe6fbd0;
+    case 0xe65cc0: return 0xebeb80;
+    case 0xe81e90: return 0xed7e50;
+    case 0xe830e0: return 0xee0ea0;
+    case 0xfd1ff0: return 0x102ddd0;
+    case 0x11304f0: return 0x118ef70;
+    case 0x11fc710: return 0x126a710;
+    case 0x143d680: return 0x14b0880;
+    case 0x1970730: return 0x19e5b30;
+    case 0x1970fd0: return 0x19e63d0;
+    case 0x1a856d0: return 0x1afccd0;
+    case 0xc4fb90: return 0xc97bb0;
+    case 0x1acc560: return 0x1b43be0;
+    case 0x135e690: return 0x13d1890;
+    case 0x135dea0: return 0x13d10a0;
+    case 0x135d750: return 0x13d0950;
+    case 0x11a68: return 0x11c70;
+    case 0x4890: return 0x48c0;
+    default:return old;
+    }
+}
 bool install(){
     if(callSite) return true;
     if(!compatibleBuild()) return false;
-    layout=updatedBuild()?&updatedLayout:&originalLayout;
-    DirtHudWorldInRbx=updatedBuild()?1:0;
+    layout=latestBuild()?&latestLayout:updatedBuild()?&updatedLayout:&originalLayout;
+    DirtHudWorldInRbx=(updatedBuild() || latestBuild())?1:0;
+    DirtHudNetOffset=latestBuild()?0x4f910:updatedBuild()?0x4f1e0:0x4f6a0;
     const auto base=reinterpret_cast<uintptr_t>(GetModuleHandleW(nullptr));
     auto *site=reinterpret_cast<unsigned char*>(base+layout->hudCall);
     if(std::memcmp(site-layout->loadLength,layout->expected,layout->loadLength+5)) return false;
@@ -791,7 +842,7 @@ bool editTerrain(const TerrainEdit &edit){
 bool previewTarget(float x,float y,float width,float height,PreviewPoint& point){
     if(!available() || width<=0 || height<=0) return false;
     auto* world=currentWorld.load();
-    const auto& native=updatedBuild()?newTerrain:oldTerrain;
+    const auto& native=latestBuild()?latestTerrain:updatedBuild()?newTerrain:oldTerrain;
     alignas(32) double hit[4]{};
     using Ray=bool(*)(void*,const void*,float,float,float,float,double*,void*);
     if(!reinterpret_cast<Ray>(reinterpret_cast<uintptr_t>(GetModuleHandleW(nullptr))+native.ray)(
@@ -819,7 +870,7 @@ bool pipePreview(const PreviewPoint& hit,float yaw,bool fixed,PreviewPoint* poin
 }
 bool projectPreview(const PreviewPoint& point,float width,float height,float& screenX,float& screenY){
     if(!available()) return false;
-    const auto& native=updatedBuild()?newTerrain:oldTerrain;
+    const auto& native=latestBuild()?latestTerrain:updatedBuild()?newTerrain:oldTerrain;
     const auto* camera=currentWorld.load()+native.camera;
     const double cy=std::cos(read<float>(camera,0x20)),sy=std::sin(read<float>(camera,0x20));
     const double cp=std::cos(read<float>(camera,0x24)),sp=std::sin(read<float>(camera,0x24));
@@ -835,6 +886,9 @@ bool projectPreview(const PreviewPoint& point,float width,float height,float& sc
     return std::isfinite(screenX) && std::isfinite(screenY);
 }
 }
+
+
+
 
 
 
