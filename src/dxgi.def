@@ -1,0 +1,6 @@
+LIBRARY dxgi
+EXPORTS
+    CreateDXGIFactory=DirtCreateFactory
+    CreateDXGIFactory1=DirtCreateFactory1
+    CreateDXGIFactory2=DirtCreateFactory2
+    DXGIGetDebugInterface1=DirtGetDebugInterface1
